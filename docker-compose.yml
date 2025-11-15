@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+
+  postgres:
+    container_name: aladia-postgres
+    image: postgres:14.15-alpine3.21
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_volume:/data/postgres
+    networks:
+      - aladia-network
+
+  zookeeper:
+    container_name: aladia-zookeeper
+    image: debezium/zookeeper:2.6
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    ports:
+      - "2181:2181"
+    networks:
+      - aladia-network
+
+  kafka:
+    container_name: aladia-kafka
+    image: debezium/kafka:2.6
+    depends_on:
+      - zookeeper
+    environment:
+      ZOOKEEPER_CONNECT: zookeeper:2181
+      LISTENERS: PLAINTEXT://0.0.0.0:9092
+      ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      BROKER_ID: 1
+      OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    networks:
+      - aladia-network
+
+  debezium:
+    container_name: aladia-debezium
+    image: debezium/connect:2.6
+    depends_on:
+      - kafka
+      - postgres
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: debezium-config
+      OFFSET_STORAGE_TOPIC: debezium-offset
+      STATUS_STORAGE_TOPIC: debezium-status
+    ports:
+      - "8083:8083"
+    networks:
+      - aladia-network
+
+volumes:
+  db_volume:
+    driver: local
+
+networks:
+  aladia-network:
